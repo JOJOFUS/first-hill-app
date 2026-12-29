@@ -33,16 +33,16 @@
 
     <div class="search-bar">
         <i class="fas fa-magnifying-glass"></i>
-        <input type="text" id="searchInput" placeholder="Search brand, size, storeroom or person…" autocomplete="off">
+        <input type="text" id="searchInput" placeholder="Search brand, size, storeroom, person or receipt…" autocomplete="off">
         <i class="fas fa-circle-xmark clear-search" id="clearSearch" role="button" aria-label="Clear search"></i>
     </div>
     <div class="count-note" id="countNote" style="display:none;"></div>
 
     <div class="table-wrapper">
         <table class="cards">
-            <thead><tr><th>Date &amp; time</th><th>Brand</th><th>Size</th><th>Storeroom</th><th>Change</th><th>New qty</th><th>By</th></tr></thead>
+            <thead><tr><th>Date</th><th>Receipt no.</th><th>Recorded</th><th>Brand</th><th>Size</th><th>Storeroom</th><th>Change</th><th>New qty</th><th>By</th></tr></thead>
             <tbody id="tableBody">
-                <tr class="empty-row"><td colspan="7"><i class="fas fa-spinner fa-pulse"></i> Loading history…</td></tr>
+                <tr class="empty-row"><td colspan="9"><i class="fas fa-spinner fa-pulse"></i> Loading history…</td></tr>
             </tbody>
         </table>
     </div>
@@ -80,14 +80,14 @@
                 if (type === 'count' && h.type !== 'count') return false;
                 if (type === 'out' && d >= 0) return false;
                 if (store && h.storeroom !== store) return false;
-                if (q && ![h.brand, h.size, h.storeroom, h.user].some(v => String(v ?? '').toLowerCase().includes(q))) return false;
+                if (q && ![h.brand, h.size, h.storeroom, h.user, h.receiptNo].some(v => String(v ?? '').toLowerCase().includes(q))) return false;
                 return true;
             });
         }
 
         function render() {
             if (!history.length) {
-                tbody.innerHTML = `<tr class="empty-row"><td colspan="7"><i class="fas fa-inbox"></i> No updates logged yet. Changes made on the Update page will appear here.</td></tr>`;
+                tbody.innerHTML = `<tr class="empty-row"><td colspan="9"><i class="fas fa-inbox"></i> No updates logged yet. Changes made on the Update page will appear here.</td></tr>`;
                 return;
             }
             const list = filtered();
@@ -99,7 +99,7 @@
                 countNote.textContent = t('{a} of {b} entries · {in} tyres added, {out} taken out', { a: list.length, b: history.length, in: inN, out: outN });
             }
             if (!list.length) {
-                tbody.innerHTML = `<tr class="empty-row"><td colspan="7">No entries match these filters.</td></tr>`;
+                tbody.innerHTML = `<tr class="empty-row"><td colspan="9">No entries match these filters.</td></tr>`;
                 moreNote.style.display = 'none';
                 return;
             }
@@ -108,7 +108,9 @@
                 const pos = d >= 0;
                 const isCount = h.type === 'count';
                 return `<tr>
-                    <td data-label="Date &amp; time"><span class="date-cell">${FH.fmtDateTime(h.timestamp)}</span></td>
+                    <td data-label="Date"><span class="date-cell">${h.date ? FH.fmtDate(h.date) : '—'}</span></td>
+                    <td data-label="Receipt no.">${h.receiptNo ? esc(h.receiptNo) : '—'}</td>
+                    <td data-label="Recorded"><span class="date-cell">${FH.fmtDateTime(h.timestamp)}</span></td>
                     <td data-label="Brand"><span class="brand-tag">${esc(h.brand)}</span></td>
                     <td data-label="Size"><span class="size-tag">${esc(h.size)}</span></td>
                     <td data-label="Storeroom">${FH.storeTag(h.storeroom)}</td>
@@ -135,7 +137,7 @@
                 storeSel.innerHTML = '<option value="">All</option>' + FH.storeOptions(stores, '');
                 render();
             } catch (err) {
-                tbody.innerHTML = `<tr class="empty-row"><td colspan="7"><i class="fas fa-triangle-exclamation"></i> ${t("Couldn't load history: {msg}", { msg: esc(err.message) })}</td></tr>`;
+                tbody.innerHTML = `<tr class="empty-row"><td colspan="9"><i class="fas fa-triangle-exclamation"></i> ${t("Couldn't load history: {msg}", { msg: esc(err.message) })}</td></tr>`;
             }
         }
 

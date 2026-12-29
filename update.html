@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
+        #dateInput { color-scheme: dark; }
         .mode-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
         .new-link { background: none; border: 0; color: var(--soft); font-size: 0.82rem; cursor: pointer; text-decoration: underline; padding: 0; margin-top: 10px; }
         .new-link:hover { color: #fff; }
@@ -74,6 +75,17 @@
         <datalist id="sizeList"></datalist>
         <button type="button" class="new-link" id="newToggle" style="display:none;">Adding a tyre this storeroom doesn't have yet?</button>
 
+        <div class="form-grid" id="receiptFields" style="margin-top:16px;">
+            <div class="field">
+                <label for="dateInput"><i class="fas fa-calendar-day"></i> Date</label>
+                <input type="date" id="dateInput">
+            </div>
+            <div class="field">
+                <label for="receiptInput"><i class="fas fa-receipt"></i> Receipt number</label>
+                <input type="text" id="receiptInput" maxlength="40" autocomplete="off">
+            </div>
+        </div>
+
         <div class="form-grid" style="margin-top:16px;">
             <div class="field">
                 <label for="qtyInput" id="qtyLabel">How many tyres are you taking out?</label>
@@ -112,6 +124,7 @@
         const storeSel = $('storeSel'), brandSel = $('brandSel'), sizeSel = $('sizeSel');
         const newBrand = $('newBrand'), newSize = $('newSize');
         const qtyInput = $('qtyInput'), submitBtn = $('submitBtn');
+        const dateInput = $('dateInput'), receiptInput = $('receiptInput');
         const infoArea = $('infoArea'), resultArea = $('resultArea');
 
         function opt(value, label, selected) {
@@ -202,6 +215,8 @@
 
         function setMode(m) {
             mode = m;
+            receiptInput.value = '';
+            $('receiptFields').style.display = m === 'count' ? 'none' : '';
             $('modeOut').className = m === 'out' ? 'on-out' : '';
             $('modeIn').className = m === 'in' ? 'on-in' : '';
             $('modeCount').className = m === 'count' ? 'on-count' : '';
@@ -293,6 +308,16 @@
             if (!store) return FH.toast('Choose a storeroom.', true);
             if (!brand || !size) return FH.toast(newTyre ? 'Type the brand and size.' : 'Choose a brand and size.', true);
             if (!n || n < 1) return FH.toast('Enter how many tyres (1 or more).', true);
+            // typed by the user; not used for stock that was already on the shelf
+            const date = mode === 'count' ? '' : dateInput.value;
+            const receiptNo = mode === 'count' ? '' : receiptInput.value.trim();
+            if (mode !== 'count') {
+                if (!date) return FH.toast('Enter the date.', true);
+                const now = new Date();
+                const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+                if (date > today) return FH.toast("The date can't be in the future.", true);
+                if (!receiptNo) return FH.toast('Enter the receipt number.', true);
+            }
             if (mode === 'out') {
                 const have = item ? item.qty : 0;
                 if (n > have) return FH.toast(t("Only {have} in {store}. You can't take out {n}.", { have, store, n }), true);
@@ -304,7 +329,7 @@
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> Saving…';
             try {
                 const delta = mode === 'out' ? -n : n;
-                const res = await FH.api('updateQty', { brand, size, storeroom: store, delta, kind: mode === 'count' ? 'count' : '' });
+                const res = await FH.api('updateQty', { brand, size, storeroom: store, delta, kind: mode === 'count' ? 'count' : '', date, receiptNo });
                 const vars = { n, tyre: esc(brand + ' ' + size), store: esc(store), from: res.previousQty, to: res.newQty };
                 const done = mode === 'out' ? t('Took {n} out of <strong>{tyre}</strong> in {store}: {from} → <strong>{to}</strong>.', vars)
                     : mode === 'count' ? tp(n, 'Added {n} existing tyre to the system for <strong>{tyre}</strong> in {store}: {from} → <strong>{to}</strong>.',
@@ -312,12 +337,18 @@
                     : t('Added {n} to <strong>{tyre}</strong> in {store}: {from} → <strong>{to}</strong>.', vars);
                 const after = { qty: res.newQty, min: item ? item.min : null };
                 const st = FH.statusOf(after, lowDefault);
-                resultArea.innerHTML = `<div class="info-box ${st === 'ok' ? 'good' : 'warn'}" style="margin:0 0 22px;">
+                // the server echoes the receipt number back once it has saved it
+                const notRecorded = receiptNo && String(res.receiptNo ?? '') !== receiptNo;
+                const warning = notRecorded
+                    ? `<div class="info-box warn" style="margin:0 0 22px;"><i class="fas fa-triangle-exclamation"></i>${t('The stock was updated, but the date and receipt number were <strong>not saved</strong>. Write them down and ask an admin to update the Apps Script. Do not enter this update again.')}</div>`
+                    : '';
+                resultArea.innerHTML = warning + `<div class="info-box ${st === 'ok' ? 'good' : 'warn'}" style="margin:0 0 22px;">
                     <i class="fas fa-circle-check"></i>${done}
                     ${st === 'low' ? ' ' + t('This tyre is now <strong>low on stock</strong>.') : ''}${st === 'out' ? ' ' + t('This tyre is now <strong>out of stock</strong> here.') : ''}
                 </div>`;
                 FH.toast('Saved');
                 qtyInput.value = 1;
+                if (!notRecorded) receiptInput.value = '';
                 if (newTyre && mode !== 'count') { setNewTyre(false); }
                 if (mode === 'count') { newBrand.value = ''; newSize.value = ''; }
                 await load(true, { brand, size });
