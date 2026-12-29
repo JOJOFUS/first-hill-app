@@ -5,6 +5,19 @@
  * Brand names, sizes, storeroom/shop names and people's names are never translated.
  */
 const FH_ZH = {
+  "Stock health": "库存状况",
+  "No stock lines yet.": "暂无库存记录。",
+  "OK: {ok} · Low: {low} · Out: {out}": "正常：{ok} · 偏低：{low} · 缺货：{out}",
+  "Receipt number can't start with = or +.": "收据号码不能以 = 或 + 开头。",
+  "Date": "日期",
+  "Receipt number": "收据号码",
+  "Receipt no.": "收据号",
+  "Recorded": "录入时间",
+  "Enter the date.": "请输入日期。",
+  "The date can't be in the future.": "日期不能晚于今天。",
+  "Enter the receipt number.": "请输入收据号码。",
+  "Search brand, size, storeroom, person or receipt…": "搜索品牌、规格、库房、人员或收据号…",
+  "The stock was updated, but the date and receipt number were <strong>not saved</strong>. Write them down and ask an admin to update the Apps Script. Do not enter this update again.": "库存已更新，但日期和收据号码<strong>未保存</strong>。请记下它们，并请管理员更新 Apps Script。请勿重复录入本次更新。",
   "Firsthill · sign in": "Firsthill · 登录",
   "Firsthill · stats": "Firsthill · 统计",
   "Firsthill · tyre stock": "Firsthill · 轮胎库存",

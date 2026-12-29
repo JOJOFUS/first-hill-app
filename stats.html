@@ -7,6 +7,13 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <style>
+        .dash { display: grid; grid-template-columns: minmax(230px, 1fr) 2.4fr; gap: 0 22px; }
+        .dash > * { min-width: 0; }
+        .legend.flow .l-in::before { background: #35a0ff; }
+        .legend.flow .l-out::before { background: #ffc700; }
+        @media (max-width: 760px) { .dash { grid-template-columns: 1fr; } }
+    </style>
 </head>
 <body>
 <div class="app">
@@ -84,15 +91,43 @@
                 if (k < 0 || k >= n) return;
                 if (e.d > 0) buckets[k].in += e.d; else buckets[k].out += -e.d;
             });
-            const max = Math.max(1, ...buckets.map(b => Math.max(b.in, b.out)));
+            const max = Math.max(4, ...buckets.map(b => Math.max(b.in, b.out)));
             const label = t => new Date(t).toLocaleDateString(FH.locale(), { day: '2-digit', month: 'short' });
-            return `<div class="legend"><span class="l-in">Added</span><span class="l-out">Taken out</span><span style="margin-left:auto">${weekly ? T('per week') : T('per day')}</span></div>
-                <div class="daychart">${buckets.map(b => `
-                    <div class="col" title="${T(weekly ? 'Week of {date}: +{in} added, −{out} taken out' : '{date}: +{in} added, −{out} taken out', { date: label(b.t), in: b.in, out: b.out })}">
-                        <div class="up"><div class="bar in" style="height:${(b.in / max * 100).toFixed(1)}%"></div></div>
-                        <div class="down"><div class="bar out" style="height:${(b.out / max * 100).toFixed(1)}%"></div></div>
-                    </div>`).join('')}</div>
+            const x = k => 36 + (n < 2 ? 0 : k * 554 / (n - 1));
+            const y = v => 180 - v / max * 165;
+            // smooth line that never dips below the real values
+            const path = key => buckets.map((b, k) => {
+                if (!k) return `M${x(0)},${y(b[key])}`;
+                const mid = (x(k - 1) + x(k)) / 2;
+                return `C${mid},${y(buckets[k - 1][key])} ${mid},${y(b[key])} ${x(k)},${y(b[key])}`;
+            }).join('');
+            const series = (key, colour) => `
+                <path d="${path(key)}L${x(n - 1)},180L36,180Z" fill="${colour}" opacity="0.14"/>
+                <path d="${path(key)}" fill="none" stroke="${colour}" stroke-width="2.5"/>
+                ${n <= 31 ? buckets.map((b, k) => b[key] ? `<circle cx="${x(k)}" cy="${y(b[key])}" r="3.5" fill="#fff" stroke="${colour}" stroke-width="2"/>` : '').join('') : ''}`;
+            const grid = [0, 0.5, 1].map(f => `<line x1="36" x2="590" y1="${y(max * f)}" y2="${y(max * f)}" stroke="#3c4858" stroke-dasharray="4 4"/><text x="28" y="${y(max * f) + 4}" text-anchor="end" fill="#93a1b2" font-size="11">${Math.round(max * f)}</text>`).join('');
+            const step = 554 / Math.max(1, n - 1);
+            const hover = buckets.map((b, k) => `<rect x="${x(k) - step / 2}" y="0" width="${step}" height="185" fill="transparent"><title>${T(weekly ? 'Week of {date}: +{in} added, −{out} taken out' : '{date}: +{in} added, −{out} taken out', { date: label(b.t), in: b.in, out: b.out })}</title></rect>`).join('');
+            return `<div class="legend flow"><span class="l-in">Added</span><span class="l-out">Taken out</span><span style="margin-left:auto">${weekly ? T('per week') : T('per day')}</span></div>
+                <svg viewBox="0 0 600 190" style="width:100%; height:auto; display:block;">${grid}${series('in', '#35a0ff')}${series('out', '#ffc700')}${hover}</svg>
                 <div class="chart-axis"><span>${label(buckets[0]?.t)}</span><span>${label(buckets[Math.floor(n / 2)]?.t)}</span><span>${T('Today')}</span></div>`;
+        }
+
+        // ring showing how many tyre lines are fine, low or out right now
+        function healthRing(scope) {
+            const count = { ok: 0, low: 0, out: 0 };
+            scope.forEach(i => { const st = FH.statusOf(i, lowDefault); if (st in count) count[st]++; });
+            const total = count.ok + count.low + count.out;
+            if (!total) return '<div class="empty">No stock lines yet.</div>';
+            let start = 0;
+            const arcs = [['ok', '#0678ff'], ['low', '#ffc700'], ['out', '#ff5e5e']].map(([k, colour]) => {
+                const len = count[k] / total * 100;
+                const arc = len ? `<circle cx="60" cy="60" r="48" fill="none" stroke="${colour}" stroke-width="13" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-start}" transform="rotate(-90 60 60)"/>` : '';
+                start += len;
+                return arc;
+            }).join('');
+            return `<svg viewBox="0 0 120 120" style="width:180px; display:block; margin:0 auto 12px;">${arcs}<text x="60" y="69" text-anchor="middle" fill="#fff" font-size="26" font-weight="700">${Math.floor(count.ok / total * 100)}%</text></svg>
+                <div class="hint" style="text-align:center;">${T('OK: {ok} · Low: {low} · Out: {out}', count)}</div>`;
         }
 
         function render() {
@@ -203,9 +238,15 @@
                     <div class="kpi"><div class="v">${slowTotal ? fmt(slowTotal) : 0}</div><div class="l">Tyres that didn't move</div></div>
                 </div>
 
-                <div class="panel">
-                    <h2><i class="fas fa-chart-column"></i> Stock movement</h2>
-                    ${dayChart(ev, days, since)}
+                <div class="dash">
+                    <div class="panel">
+                        <h2><i class="fas fa-circle-notch"></i> Stock health</h2>
+                        ${healthRing(scope)}
+                    </div>
+                    <div class="panel">
+                        <h2><i class="fas fa-chart-line"></i> Stock movement</h2>
+                        ${dayChart(ev, days, since)}
+                    </div>
                 </div>
 
                 ${compare}
