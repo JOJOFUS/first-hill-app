@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firsthill · reorder</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+    <div id="fhNav"></div>
+    <div class="page-head">
+        <div>
+            <h1>Reorder list</h1>
+            <p id="note">Loading…</p>
+        </div>
+        <a href="index.html" class="btn btn-ghost"><i class="fas fa-arrow-left"></i> Back to stock</a>
+    </div>
+    <div class="panel" id="list"><div class="empty"><i class="fas fa-spinner fa-pulse"></i> Loading…</div></div>
+    <div class="footnote">FirstHill (pty) ltd</div>
+</div>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script>
+    (function () {
+        const me = FH.requireLogin('index.html');
+        if (!me) return;
+        const esc = FH.esc, t = FH.t, tp = FH.tp;
+        const wh = new URLSearchParams(location.search).get('wh');
+        const list = document.getElementById('list');
+        let items = [], lowDefault = 4;
+
+        function inScope(i) {
+            if (!wh) return true;
+            if (wh === '@shop') return FH.isShop(i.storeroom);
+            if (wh === '@warehouse') return !FH.isShop(i.storeroom);
+            return i.storeroom === wh;
+        }
+        function scopeName() {
+            return wh === '@shop' ? t('all shops') : wh === '@warehouse' ? t('all warehouses') : wh;
+        }
+
+        // "Could move from" suggestions: A1 first, then the shops, then other warehouses (most spare first within each).
+        function buildReorder() {
+            const groups = {};
+            items.forEach(i => (groups[FH.keyOf(i.brand, i.size, '')] ||= []).push(i));
+            const rows = [];
+            Object.values(groups).forEach(g => {
+                const needing = g.filter(i => (i.status === 'low' || i.status === 'out') && inScope(i));
+                if (!needing.length) return;
+                const spare = g.filter(i => i.status === 'ok' && i.qty > i.level && !needing.includes(i))
+                               .map(i => ({ store: i.storeroom, spare: i.qty - Math.max(i.level, 0) }))
+                               .sort((a, b) => (FH.sourceRank(a.store) - FH.sourceRank(b.store)) || (b.spare - a.spare));
+                rows.push({ brand: g[0].brand, size: g[0].size, needing, spare,
+                            urgency: Math.min(...needing.map(n => n.qty - n.level)) });
+            });
+            rows.sort((a, b) => a.urgency - b.urgency || FH.naturalSort(a.brand + a.size, b.brand + b.size));
+            return rows;
+        }
+
+        function render() {
+            const rows = buildReorder();
+            document.getElementById('note').textContent = !rows.length
+                ? (wh ? t('Nothing needs ordering in {scope} right now', { scope: scopeName() }) : t('Nothing needs ordering right now'))
+                : wh ? tp(rows.length, '{n} tyre to reorder for {scope}', '{n} tyres to reorder for {scope}', { scope: scopeName() })
+                     : tp(rows.length, '{n} tyre to reorder', '{n} tyres to reorder');
+            if (!rows.length) { list.style.display = 'none'; return; }
+            list.innerHTML = `
+                    <div class="reorder-actions" style="margin:0 0 10px;">
+                        <button type="button" class="btn btn-ghost" id="copyOrder"><i class="fas fa-copy"></i> Copy order list</button>
+                    </div>
+                    ${rows.map(r => `<div class="reorder-item">
+                        <div class="tyre">${esc(r.brand)} ${esc(r.size)}</div>
+                        <div class="where">
+                            ${r.needing.map(n => `<span style="white-space:nowrap">${esc(n.storeroom)}: <strong>${n.qty}</strong>${n.qty === 0 ? ' ' + t('(out)') : ' ' + t('(alert at {n})', { n: n.level })}</span>`).join(' &nbsp;·&nbsp; ')}
+                            ${r.spare.length ? `<span class="spare"><i class="fas fa-right-left"></i> ${t('Could move from:')} ${r.spare.slice(0, 3).map(s => `<strong>${esc(s.store)}</strong> ${t('({n} spare)', { n: s.spare })}`).join(t(', '))}</span>` : ''}
+                        </div>
+                    </div>`).join('')}`;
+
+            document.getElementById('copyOrder').addEventListener('click', async () => {
+                const text = t('Firsthill tyre order list') + (wh ? ' – ' + scopeName() : '') + ' (' + FH.fmtDate(new Date()) + ')\n\n' +
+                    rows.map(r => `${r.brand} ${r.size}: ` + r.needing.map(n => t('{store} has {n}', { store: n.storeroom, n: n.qty })).join(t(', ')) +
+                        (r.spare.length ? ' ' + t('(could move from {list})', { list: r.spare.slice(0, 3).map(s => t('{store}: {n} spare', { store: s.store, n: s.spare })).join(t(', ')) }) : '')).join('\n');
+                try { await navigator.clipboard.writeText(text); FH.toast('Order list copied'); }
+                catch (e) { FH.toast('Could not copy. Select the list and copy it manually.', true); }
+            });
+        }
+
+        async function load() {
+            try {
+                const data = await FH.api('getInventory');
+                items = data.items || [];
+                lowDefault = Number(data.lowDefault) || 0;
+                FH.setStores(data.stores, data.moveFromFirst);
+                items.forEach(i => { i.status = FH.statusOf(i, lowDefault); i.level = FH.levelOf(i, lowDefault); });
+                render();
+            } catch (err) {
+                document.getElementById('note').textContent = '';
+                list.innerHTML = `<div class="info-box">${t("Couldn't load stock: {msg}", { msg: esc(err.message) })}</div>`;
+            }
+        }
+        load();
+    })();
+</script>
+</body>
+</html>

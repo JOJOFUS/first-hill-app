@@ -5,6 +5,10 @@
  * Brand names, sizes, storeroom/shop names and people's names are never translated.
  */
 const FH_ZH = {
+  "Reorder": "补货",
+  "Reorder list": "补货清单",
+  "Back to stock": "返回库存",
+  "Firsthill · reorder": "Firsthill · 补货",
   "Stock health": "库存状况",
   "No stock lines yet.": "暂无库存记录。",
   "OK: {ok} · Low: {low} · Out: {out}": "正常：{ok} · 偏低：{low} · 缺货：{out}",

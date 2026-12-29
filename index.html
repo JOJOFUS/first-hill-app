@@ -7,6 +7,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <style>
+        .head-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+        .notify { font-size: .95rem; }
+        .notify-count { background: #ff5e5e; color: #fff; border-radius: 20px; padding: 1px 9px; font-size: .78rem; font-weight: 700; }
+    </style>
 </head>
 <body>
 <div class="app">
@@ -17,7 +22,10 @@
             <h1>Tyre stock</h1>
             <p id="syncNote">Loading…</p>
         </div>
-        <a href="update.html" class="btn"><i class="fas fa-pen-to-square"></i> Update quantity</a>
+        <div class="head-actions">
+            <a id="reorder" class="btn btn-ghost notify" href="reorder.html" style="display:none;"></a>
+            <a href="update.html" class="btn"><i class="fas fa-pen-to-square"></i> Update quantity</a>
+        </div>
     </div>
 
     <div class="kpis">
@@ -27,7 +35,6 @@
         <div class="kpi bad clickable" data-jump="out"><div class="v" id="kOut">–</div><div class="l">Out of stock</div></div>
     </div>
 
-    <details class="reorder" id="reorder" style="display:none;"></details>
 
     <div class="toolbar">
         <div class="chips" id="whChips"></div>
@@ -163,43 +170,11 @@
         }
 
         function renderReorder() {
-            const rows = buildReorder();
+            const n = buildReorder().length;
+            reorderEl.href = 'reorder.html' + (wh ? '?wh=' + encodeURIComponent(wh) : '');
+            reorderEl.innerHTML = `<i class="fas fa-bell"></i> Reorder ${n ? `<span class="notify-count">${n}</span>` : '<i class="fas fa-circle-check"></i>'}`;
+            reorderEl.title = n ? tp(n, '{n} tyre to reorder', '{n} tyres to reorder') : t('Nothing needs ordering right now');
             reorderEl.style.display = '';
-            if (!rows.length) {
-                reorderEl.className = 'reorder clear';
-                reorderEl.removeAttribute('open');
-                reorderEl.innerHTML = `<summary><i class="fas fa-circle-check"></i> ${wh ? t('Nothing needs ordering in {scope} right now', { scope: esc(scopeName()) }) : t('Nothing needs ordering right now')}</summary>`;
-                return;
-            }
-            const wasOpen = reorderEl.hasAttribute('open') || reorderEl.dataset.init !== '1';
-            reorderEl.dataset.init = '1';
-            reorderEl.className = 'reorder';
-            reorderEl.innerHTML = `
-                <summary><i class="fas fa-truck-ramp-box"></i> ${wh ? tp(rows.length, '{n} tyre to reorder for {scope}', '{n} tyres to reorder for {scope}', { scope: esc(scopeName()) }) : tp(rows.length, '{n} tyre to reorder', '{n} tyres to reorder')}
-                    <i class="fas fa-chevron-down chev"></i></summary>
-                <div class="reorder-body">
-                    ${rows.map(r => `<div class="reorder-item">
-                        <div class="tyre">${esc(r.brand)} ${esc(r.size)}</div>
-                        <div class="where">
-                            ${r.needing.map(n => `<span style="white-space:nowrap">${esc(n.storeroom)}: <strong>${n.qty}</strong>${n.qty === 0 ? ' ' + t('(out)') : ' ' + t('(alert at {n})', { n: n.level })}</span>`).join(' &nbsp;·&nbsp; ')}
-                            ${r.spare.length ? `<span class="spare"><i class="fas fa-right-left"></i> ${t('Could move from:')} ${r.spare.slice(0, 3).map(s => `<strong>${esc(s.store)}</strong> ${t('({n} spare)', { n: s.spare })}`).join(t(', '))}</span>` : ''}
-                        </div>
-                    </div>`).join('')}
-                    <div class="reorder-actions">
-                        <button type="button" class="btn btn-ghost" id="copyOrder"><i class="fas fa-copy"></i> Copy order list</button>
-                        <button type="button" class="btn btn-ghost" id="showLow"><i class="fas fa-filter"></i> Show these in the table</button>
-                    </div>
-                </div>`;
-            if (wasOpen) reorderEl.setAttribute('open', '');
-
-            document.getElementById('copyOrder').addEventListener('click', async () => {
-                const text = t('Firsthill tyre order list') + (wh ? ' – ' + scopeName() : '') + ' (' + FH.fmtDate(new Date()) + ')\n\n' +
-                    rows.map(r => `${r.brand} ${r.size}: ` + r.needing.map(n => t('{store} has {n}', { store: n.storeroom, n: n.qty })).join(t(', ')) +
-                        (r.spare.length ? ' ' + t('(could move from {list})', { list: r.spare.slice(0, 3).map(s => t('{store}: {n} spare', { store: s.store, n: s.spare })).join(t(', ')) }) : '')).join('\n');
-                try { await navigator.clipboard.writeText(text); FH.toast('Order list copied'); }
-                catch (e) { FH.toast('Could not copy. Select the list and copy it manually.', true); }
-            });
-            document.getElementById('showLow').addEventListener('click', () => setStatus('low'));
         }
 
         // ---------- table ----------
